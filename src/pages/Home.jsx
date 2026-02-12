@@ -1,9 +1,9 @@
 // src/pages/Home.jsx
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { Link } from "react-router-dom";
-import Header from "../components/Header"; // ← NEW: reusable header
-import { FaEye } from "react-icons/fa";
+import Header from "../components/Header";
+import { FaEye, FaChevronLeft, FaChevronRight } from "react-icons/fa";
+import { Link } from "react-router-dom"; // ← Added this import
 
 const API_URL =
   process.env.REACT_APP_API_URL || "https://shop-mmen.onrender.com";
@@ -32,6 +32,15 @@ function Home() {
   const [error, setError] = useState(null);
   const [modalImage, setModalImage] = useState(null);
   const [modalTitle, setModalTitle] = useState("");
+  const [currentHeroSlide, setCurrentHeroSlide] = useState(0);
+
+  // Auto-slide hero carousel every 5 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentHeroSlide((prev) => (prev + 1) % heroImages.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -59,15 +68,26 @@ function Home() {
     }
   }, [selectedCategory, products]);
 
-  const addToCart = (product) => {
+  const addToCart = (product, selectedVariant = null) => {
     let cart = JSON.parse(localStorage.getItem("cart") || "[]");
 
-    const existingIndex = cart.findIndex((item) => item._id === product._id);
+    const cartItem = { ...product, quantity: 1 };
+    if (selectedVariant) {
+      cartItem.variant = selectedVariant; // Include size/color
+    }
+
+    const existingIndex = cart.findIndex(
+      (item) =>
+        item._id === product._id &&
+        (!selectedVariant ||
+          (item.variant?.size === selectedVariant.size &&
+            item.variant?.color === selectedVariant.color)),
+    );
 
     if (existingIndex !== -1) {
       cart[existingIndex].quantity += 1;
     } else {
-      cart.push({ ...product, quantity: 1 });
+      cart.push(cartItem);
     }
 
     localStorage.setItem("cart", JSON.stringify(cart));
@@ -88,20 +108,28 @@ function Home() {
 
   return (
     <>
-      {/* Reusable Header - now used on all pages */}
       <Header />
 
-      {/* Main content - added pt-24 to prevent overlap with fixed header */}
       <div className="pt-24 bg-white min-h-screen font-sans relative">
-        {/* Hero Section */}
+        {/* Hero Carousel */}
         <section className="pt-8 md:pt-16 pb-16 bg-gray-50">
-          <div className="container mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="md:col-span-2 relative rounded-xl overflow-hidden shadow-2xl">
-              <img
-                src={heroImages[0]}
-                alt="Fashion hero"
-                className="w-full h-[500px] md:h-[700px] object-cover"
-              />
+          <div className="container mx-auto px-6">
+            <div className="relative rounded-xl overflow-hidden shadow-2xl">
+              <div
+                className="flex transition-transform duration-700 ease-in-out"
+                style={{ transform: `translateX(-${currentHeroSlide * 100}%)` }}
+              >
+                {heroImages.map((img, index) => (
+                  <img
+                    key={index}
+                    src={img}
+                    alt={`Hero slide ${index + 1}`}
+                    className="w-full min-w-full h-[500px] md:h-[700px] object-cover"
+                  />
+                ))}
+              </div>
+
+              {/* Overlay text */}
               <div className="absolute inset-0 bg-black bg-opacity-50 flex items-end p-10">
                 <div className="text-white max-w-xl">
                   <h1 className="text-4xl md:text-6xl font-extrabold leading-tight mb-4">
@@ -112,27 +140,27 @@ function Home() {
                   </p>
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-6">
-              <div className="relative rounded-xl overflow-hidden shadow-xl">
-                <img
-                  src={heroImages[1]}
-                  alt="Style"
-                  className="w-full h-80 object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black to-transparent flex items-end p-6">
-                  <h2 className="text-white text-3xl font-bold">
-                    New Arrivals
-                  </h2>
-                </div>
-              </div>
-              <div className="bg-gray-900 text-white p-8 rounded-xl">
-                <h2 className="text-3xl font-bold mb-3">Exclusive Deals</h2>
-                <p className="text-lg opacity-90">
-                  Up to 40% off selected items this week
-                </p>
-              </div>
+              {/* Arrows */}
+              <button
+                onClick={() =>
+                  setCurrentHeroSlide(
+                    (prev) =>
+                      (prev - 1 + heroImages.length) % heroImages.length,
+                  )
+                }
+                className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 text-white p-4 rounded-full hover:bg-black/70 transition"
+              >
+                <FaChevronLeft size={24} />
+              </button>
+              <button
+                onClick={() =>
+                  setCurrentHeroSlide((prev) => (prev + 1) % heroImages.length)
+                }
+                className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 text-white p-4 rounded-full hover:bg-black/70 transition"
+              >
+                <FaChevronRight size={24} />
+              </button>
             </div>
           </div>
         </section>
@@ -186,25 +214,51 @@ function Home() {
                   key={product._id}
                   className="bg-white rounded-xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 group"
                 >
-                  {/* Clickable Image with Zoom Overlay */}
-                  <div
-                    className="relative cursor-pointer"
-                    onClick={() => openImageModal(product.image, product.name)}
-                  >
-                    {product.image ? (
-                      <>
+                  {/* Multiple Images - Main + Thumbnails */}
+                  <div className="relative">
+                    {/* Main image (clickable for modal) */}
+                    <div
+                      className="relative cursor-pointer"
+                      onClick={() =>
+                        openImageModal(
+                          product.images?.[0] || product.image,
+                          product.name,
+                        )
+                      }
+                    >
+                      {product.images?.length > 0 || product.image ? (
                         <img
-                          src={product.image}
+                          src={product.images?.[0] || product.image}
                           alt={product.name}
                           className="w-full h-64 object-cover group-hover:scale-105 transition-transform duration-500"
                         />
-                        <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-opacity flex items-center justify-center">
-                          <FaEye className="text-white text-4xl opacity-0 group-hover:opacity-100 transition-opacity" />
+                      ) : (
+                        <div className="w-full h-64 bg-gray-200 flex items-center justify-center text-gray-500">
+                          No image
                         </div>
-                      </>
-                    ) : (
-                      <div className="w-full h-64 bg-gray-200 flex items-center justify-center text-gray-500">
-                        No image
+                      )}
+                      <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-opacity flex items-center justify-center">
+                        <FaEye className="text-white text-4xl opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </div>
+                    </div>
+
+                    {/* Thumbnails if multiple images */}
+                    {product.images?.length > 1 && (
+                      <div className="flex gap-2 p-2 bg-gray-50 overflow-x-auto">
+                        {product.images.slice(0, 3).map((img, idx) => (
+                          <img
+                            key={idx}
+                            src={img}
+                            alt={`${product.name} ${idx + 1}`}
+                            className="w-16 h-16 object-cover rounded cursor-pointer hover:opacity-80 transition"
+                            onClick={() => openImageModal(img, product.name)}
+                          />
+                        ))}
+                        {product.images.length > 3 && (
+                          <div className="w-16 h-16 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-600">
+                            +{product.images.length - 3}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -213,7 +267,10 @@ function Home() {
                     <h3
                       className="text-xl font-bold mb-2 line-clamp-2 cursor-pointer group-hover:text-indigo-600 transition-colors"
                       onClick={() =>
-                        openImageModal(product.image, product.name)
+                        openImageModal(
+                          product.images?.[0] || product.image,
+                          product.name,
+                        )
                       }
                     >
                       {product.name}
@@ -232,6 +289,30 @@ function Home() {
                         {product.category}
                       </span>
                     </div>
+
+                    {/* Size/Color Selector for Clothing */}
+                    {product.category === "Clothing" &&
+                      product.variants?.length > 0 && (
+                        <div className="mb-4">
+                          <select
+                            onChange={(e) => {
+                              const idx = parseInt(e.target.value);
+                              if (idx >= 0) {
+                                const variant = product.variants[idx];
+                                addToCart(product, variant);
+                              }
+                            }}
+                            className="w-full p-3 border rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                          >
+                            <option value="-1">Select Size & Color</option>
+                            {product.variants.map((v, idx) => (
+                              <option key={idx} value={idx}>
+                                {v.size} - {v.color} ({v.stock} in stock)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
 
                     <div className="flex space-x-3">
                       <button
@@ -258,12 +339,12 @@ function Home() {
               Discover premium clothing, car parts, accessories & more — curated
               for style and quality.
             </p>
-            <a
-              href="/shop"
+            <Link
+              to="/shop"
               className="inline-block bg-indigo-600 text-white font-bold text-xl px-12 py-5 rounded-full hover:bg-indigo-700 transition transform hover:scale-105"
             >
               Shop Now
-            </a>
+            </Link>
           </div>
         </section>
 

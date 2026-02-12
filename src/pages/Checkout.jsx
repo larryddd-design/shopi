@@ -1,8 +1,8 @@
 // src/pages/Checkout.jsx
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
-import Header from "../components/Header"; // Reusable header with nav, cart, etc.
+import { useNavigate, Link } from "react-router-dom";
+import Header from "../components/Header";
 
 const API_URL =
   process.env.REACT_APP_API_URL || "https://shop-mmen.onrender.com";
@@ -11,7 +11,7 @@ const paymentMethods = [
   {
     id: "paypal",
     name: "PayPal",
-    placeholder: "Send payment to: yourpaypal@email.com",
+    placeholder: "Send payment to: clairesophia988@email.com",
   },
   {
     id: "venmo",
@@ -41,13 +41,14 @@ function Checkout() {
     city: "",
     state: "",
     postalCode: "",
-    country: "Nigeria",
+    country: "United States",
     method: "",
     proof: null,
     proofPreview: "",
   });
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -65,6 +66,10 @@ function Checkout() {
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setError("File too large (max 5MB)");
+        return;
+      }
       setFormData((prev) => ({
         ...prev,
         proof: file,
@@ -78,7 +83,7 @@ function Checkout() {
     setError("");
     setStatus("Processing your order...");
 
-    // Validation
+    // Validation (proof is optional now)
     if (
       !formData.fullName.trim() ||
       !formData.email.trim() ||
@@ -88,19 +93,18 @@ function Checkout() {
       !formData.state.trim() ||
       !formData.postalCode.trim() ||
       !formData.country.trim() ||
-      !formData.method ||
-      !formData.proof
+      !formData.method
     ) {
-      setError("Please complete all required fields and upload payment proof");
+      setError("Please complete all required fields");
       setStatus("");
       return;
     }
 
     const address = [
-      formData.addressLine1,
-      formData.addressLine2 || "",
-      `${formData.city}, ${formData.state} ${formData.postalCode}`,
-      formData.country,
+      formData.addressLine1.trim(),
+      formData.addressLine2?.trim() || "",
+      `${formData.city.trim()}, ${formData.state.trim()} ${formData.postalCode.trim()}`,
+      formData.country.trim(),
     ]
       .filter(Boolean)
       .join(", ");
@@ -113,14 +117,12 @@ function Checkout() {
     data.append("method", formData.method);
     data.append("items", JSON.stringify(cart));
     data.append("total", total);
-    data.append("proof", formData.proof);
+    if (formData.proof) {
+      data.append("proof", formData.proof);
+    }
 
     try {
-      await axios.post(`${API_URL}/api/orders`, data, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      await axios.post(`${API_URL}/api/orders`, data);
 
       setStatus(
         "Order placed successfully! We'll review your payment proof soon.",
@@ -128,14 +130,14 @@ function Checkout() {
       localStorage.removeItem("cart");
       setCart([]);
 
-      // Auto-redirect to home after 4 seconds
       setTimeout(() => {
         navigate("/");
       }, 4000);
     } catch (err) {
       console.error("Checkout error:", err);
       setError(
-        err.response?.data?.message ||
+        err.response?.data?.msg ||
+          err.response?.data?.message ||
           "Failed to submit order. Please try again.",
       );
       setStatus("");
@@ -156,7 +158,7 @@ function Checkout() {
             {/* Order Summary */}
             <div className="p-6 md:p-8 border-b border-gray-200">
               <h2 className="text-2xl font-bold text-gray-900 mb-6">
-                Order Summary
+                Order Summary ({cart.length} items)
               </h2>
 
               <div className="space-y-4">
@@ -166,12 +168,17 @@ function Checkout() {
                     className="flex justify-between items-center py-3 border-b last:border-b-0"
                   >
                     <div className="flex items-center space-x-4">
-                      {item.image && (
+                      {/* Updated image logic: prefer images[0], fallback to image */}
+                      {item.images?.[0] || item.image ? (
                         <img
-                          src={item.image}
+                          src={item.images?.[0] || item.image}
                           alt={item.name}
                           className="w-16 h-16 object-cover rounded"
                         />
+                      ) : (
+                        <div className="w-16 h-16 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-500">
+                          No img
+                        </div>
                       )}
                       <div>
                         <p className="font-medium">{item.name}</p>
@@ -179,6 +186,11 @@ function Checkout() {
                           Qty: {item.quantity} × $
                           {Number(item.price).toFixed(2)}
                         </p>
+                        {item.variant && (
+                          <p className="text-xs text-gray-500">
+                            {item.variant.size} - {item.variant.color}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <p className="font-medium">
@@ -327,10 +339,10 @@ function Checkout() {
                   </div>
                 </div>
 
-                {/* Payment Proof Upload */}
+                {/* Payment Proof Upload - optional now */}
                 <div>
                   <h3 className="text-xl font-bold text-gray-900 mb-4">
-                    Upload Payment Proof
+                    Upload Payment Proof (optional)
                   </h3>
                   <div className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center hover:border-indigo-400 transition-colors">
                     <input
@@ -339,7 +351,6 @@ function Checkout() {
                       onChange={handleFileChange}
                       className="hidden"
                       id="proof-upload"
-                      required
                     />
                     <label
                       htmlFor="proof-upload"
@@ -371,22 +382,39 @@ function Checkout() {
                 {/* Submit Button */}
                 <button
                   type="submit"
-                  disabled={
-                    status.includes("success") || status === "Processing..."
-                  }
-                  className={`w-full py-5 rounded-xl font-bold text-lg transition-all mt-8 ${
-                    status.includes("success")
-                      ? "bg-green-600 text-white cursor-default"
-                      : status === "Processing..."
-                        ? "bg-gray-400 text-gray-700 cursor-not-allowed"
-                        : "bg-green-600 hover:bg-green-700 text-white shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
+                  disabled={loading || status.includes("success")}
+                  className={`w-full py-5 rounded-xl font-bold text-lg transition-all mt-8 flex items-center justify-center gap-2 ${
+                    loading || status.includes("success")
+                      ? "bg-gray-400 text-gray-700 cursor-not-allowed"
+                      : "bg-green-600 hover:bg-green-700 text-white shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
                   }`}
                 >
-                  {status === "Processing..."
-                    ? "Processing..."
-                    : status.includes("success")
-                      ? "Order Placed Successfully!"
-                      : "Complete Order & Submit Proof"}
+                  {loading ? (
+                    <>
+                      <svg
+                        className="animate-spin h-5 w-5 text-white"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                          fill="none"
+                        />
+                        <path
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8v8h8a8 8 0 01-8 8 8 8 0 01-8-8z"
+                        />
+                      </svg>
+                      Processing...
+                    </>
+                  ) : status.includes("success") ? (
+                    "Order Placed!"
+                  ) : (
+                    "Complete Order"
+                  )}
                 </button>
 
                 {status && !status.includes("success") && (
@@ -400,7 +428,7 @@ function Checkout() {
                   </p>
                 )}
                 {error && (
-                  <p className="mt-6 text-center text-red-600 font-medium">
+                  <p className="mt-6 text-center text-lg font-medium text-red-600">
                     {error}
                   </p>
                 )}

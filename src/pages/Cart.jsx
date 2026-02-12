@@ -1,7 +1,7 @@
 // src/pages/Cart.jsx
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import Header from "../components/Header"; // Reusable header with cart, nav, etc.
+import Header from "../components/Header";
 import { FaTrash, FaArrowLeft } from "react-icons/fa";
 
 function Cart() {
@@ -85,9 +85,10 @@ function Cart() {
                   >
                     {/* Image + Info */}
                     <div className="flex items-start space-x-6 flex-1 w-full sm:w-auto mb-4 sm:mb-0">
-                      {item.image ? (
+                      {/* Updated image logic: prefer images[0], fallback to image */}
+                      {item.images?.[0] || item.image ? (
                         <img
-                          src={item.image}
+                          src={item.images?.[0] || item.image}
                           alt={item.name}
                           className="w-24 h-24 sm:w-28 sm:h-28 object-cover rounded-lg border border-gray-200 flex-shrink-0"
                         />
@@ -107,6 +108,11 @@ function Cart() {
                         <p className="text-sm text-gray-500 mt-1">
                           Unit price: ${Number(item.price).toFixed(2)}
                         </p>
+                        {item.variant && (
+                          <p className="text-xs text-gray-500 mt-1">
+                            {item.variant.size} - {item.variant.color}
+                          </p>
+                        )}
                       </div>
                     </div>
 

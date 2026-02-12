@@ -1,18 +1,25 @@
+
 // src/pages/ProductDetail.jsx
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import axios from "axios";
-import Header from "../components/Header"; // Reusable header (cart, nav, Home link, etc.)
-import { FaShoppingCart, FaArrowLeft } from "react-icons/fa";
+import Header from "../components/Header";
+import {
+  FaShoppingCart,
+  FaArrowLeft,
+  FaChevronLeft,
+  FaChevronRight,
+} from "react-icons/fa";
 
-const API_URL =
-  process.env.REACT_APP_API_URL || "https://shop-mmen.onrender.com";
+const API_URL = process.env.REACT_APP_API_URL || "https://shop-mmen.onrender.com";
 
 function ProductDetail() {
   const { id } = useParams();
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [selectedVariantIndex, setSelectedVariantIndex] = useState(-1); // -1 = no selection
 
   useEffect(() => {
     const fetchProduct = async () => {
@@ -29,20 +36,57 @@ function ProductDetail() {
     fetchProduct();
   }, [id]);
 
+  // Auto-slide images every 5 seconds if multiple
+  useEffect(() => {
+    if (!product?.images?.length || product.images.length <= 1) return;
+
+    const interval = setInterval(() => {
+      setCurrentImageIndex((prev) => (prev + 1) % product.images.length);
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [product]);
+
   const addToCart = () => {
     if (!product) return;
 
     let cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    const existingIndex = cart.findIndex((item) => item._id === product._id);
+
+    const cartItem = { ...product, quantity: 1 };
+
+    // If variant selected, include it
+    if (selectedVariantIndex >= 0 && product.variants?.[selectedVariantIndex]) {
+      cartItem.variant = product.variants[selectedVariantIndex];
+    }
+
+    const existingIndex = cart.findIndex(
+      (item) =>
+        item._id === product._id &&
+        (!cartItem.variant ||
+          (item.variant?.size === cartItem.variant.size &&
+           item.variant?.color === cartItem.variant.color))
+    );
 
     if (existingIndex !== -1) {
       cart[existingIndex].quantity += 1;
     } else {
-      cart.push({ ...product, quantity: 1 });
+      cart.push(cartItem);
     }
 
     localStorage.setItem("cart", JSON.stringify(cart));
     alert(`${product.name} added to cart!`);
+  };
+
+  const nextImage = () => {
+    setCurrentImageIndex((prev) => (prev + 1) % (product?.images?.length || 1));
+  };
+
+  const prevImage = () => {
+    setCurrentImageIndex(
+      (prev) =>
+        (prev - 1 + (product?.images?.length || 1)) %
+        (product?.images?.length || 1)
+    );
   };
 
   if (loading) {
@@ -77,6 +121,8 @@ function ProductDetail() {
     );
   }
 
+  const mainImage = product.images?.[currentImageIndex] || product.image;
+
   return (
     <>
       <Header />
@@ -92,18 +138,61 @@ function ProductDetail() {
 
           <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-200">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
-              {/* Image Section */}
-              <div className="bg-gray-100 p-8 flex items-center justify-center">
-                {product.image ? (
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    className="max-h-[500px] w-full object-contain rounded-lg shadow-md"
-                  />
-                ) : (
-                  <div className="text-center text-gray-500 py-20">
-                    <p className="text-6xl mb-4">🖼️</p>
-                    <p className="text-xl">No image available</p>
+              {/* Image Section - Carousel + Thumbnails */}
+              <div className="bg-gray-100 relative">
+                <div className="relative h-[400px] md:h-[600px] flex items-center justify-center">
+                  {mainImage ? (
+                    <img
+                      src={mainImage}
+                      alt={product.name}
+                      className="max-h-full max-w-full object-contain rounded-lg shadow-md transition-transform duration-500 hover:scale-105"
+                    />
+                  ) : (
+                    <div className="text-center text-gray-500 py-20">
+                      <p className="text-6xl mb-4">🖼️</p>
+                      <p className="text-xl">No image available</p>
+                    </div>
+                  )}
+
+                  {/* Carousel Arrows - only if multiple images */}
+                  {product.images?.length > 1 && (
+                    <>
+                      <button
+                        onClick={prevImage}
+                        className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 text-white p-3 rounded-full hover:bg-black/70 transition z-10"
+                      >
+                        <FaChevronLeft size={24} />
+                      </button>
+                      <button
+                        onClick={nextImage}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 text-white p-3 rounded-full hover:bg-black/70 transition z-10"
+                      >
+                        <FaChevronRight size={24} />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Thumbnails - show all images */}
+                {product.images?.length > 0 && (
+                  <div className="flex gap-3 p-4 bg-gray-50 overflow-x-auto justify-center">
+                    {product.images.map((img, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setCurrentImageIndex(idx)}
+                        className={`flex-shrink-0 w-20 h-20 border-2 rounded-lg overflow-hidden transition ${
+                          currentImageIndex === idx
+                            ? "border-indigo-600 scale-105 shadow-md"
+                            : "border-gray-300 hover:border-indigo-400"
+                        }`}
+                      >
+                        <img
+                          src={img}
+                          alt={`${product.name} thumbnail ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -131,12 +220,46 @@ function ProductDetail() {
                     "No detailed description available for this item."}
                 </div>
 
+                {/* Variant Selector - only for Clothing */}
+                {product.category === "Clothing" &&
+                  product.variants?.length > 0 && (
+                    <div className="mb-8">
+                      <h3 className="text-xl font-bold mb-3 text-gray-900">
+                        Choose Size & Color
+                      </h3>
+                      <select
+                        value={selectedVariantIndex}
+                        onChange={(e) =>
+                          setSelectedVariantIndex(parseInt(e.target.value))
+                        }
+                        className="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition text-lg"
+                      >
+                        <option value="-1">Select Variant</option>
+                        {product.variants.map((v, idx) => (
+                          <option key={idx} value={idx}>
+                            {v.size} - {v.color} ({v.stock} in stock)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                {/* Add to Cart Button */}
                 <button
                   onClick={addToCart}
-                  className="w-full md:w-auto bg-green-600 hover:bg-green-700 text-white px-10 py-5 rounded-xl font-bold text-lg transition transform hover:scale-105 shadow-lg flex items-center justify-center gap-3"
+                  disabled={
+                    product.category === "Clothing" &&
+                    product.variants?.length > 0 &&
+                    selectedVariantIndex === -1
+                  }
+                  className={`w-full md:w-auto bg-green-600 hover:bg-green-700 text-white px-10 py-5 rounded-xl font-bold text-lg transition transform hover:scale-105 shadow-lg flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100`}
                 >
                   <FaShoppingCart className="text-xl" />
-                  Add to Cart
+                  {product.category === "Clothing" &&
+                  product.variants?.length > 0 &&
+                  selectedVariantIndex === -1
+                    ? "Select Variant First"
+                    : "Add to Cart"}
                 </button>
 
                 <p className="text-sm text-gray-500 mt-6 text-center md:text-left">

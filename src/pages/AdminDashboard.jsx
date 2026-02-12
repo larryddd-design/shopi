@@ -12,6 +12,12 @@ import {
   FaEye,
   FaDownload,
   FaChartBar,
+  FaPlus,
+  FaMinus,
+  FaCog,
+  FaTimes,
+  FaCheckCircle,
+  FaExclamationTriangle,
 } from "react-icons/fa";
 
 const API_URL =
@@ -33,11 +39,19 @@ function AdminDashboard() {
     description: "",
     price: "",
     category: "Clothing",
-    image: null,
-    imagePreview: "",
+    images: [],
+    imagePreviews: [],
+    variants: [],
   });
-  const [selectedProof, setSelectedProof] = useState(null); // for proof modal
+  const [selectedProof, setSelectedProof] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Settings
+  const [settingsForm, setSettingsForm] = useState({
+    email: "",
+    password: "",
+  });
+  const [settingsMsg, setSettingsMsg] = useState("");
 
   useEffect(() => {
     fetchDashboardData();
@@ -81,14 +95,53 @@ function AdminDashboard() {
   };
 
   const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setFormData((prev) => ({
-        ...prev,
-        image: file,
-        imagePreview: URL.createObjectURL(file),
-      }));
+    const files = Array.from(e.target.files);
+    if (files.length + formData.images.length > 3) {
+      alert("Maximum 3 images allowed per product");
+      return;
     }
+
+    const newFiles = [...formData.images, ...files];
+    const newPreviews = [
+      ...formData.imagePreviews,
+      ...files.map((file) => URL.createObjectURL(file)),
+    ];
+
+    setFormData((prev) => ({
+      ...prev,
+      images: newFiles,
+      imagePreviews: newPreviews,
+    }));
+  };
+
+  const removeImage = (index) => {
+    const newImages = formData.images.filter((_, i) => i !== index);
+    const newPreviews = formData.imagePreviews.filter((_, i) => i !== index);
+    setFormData((prev) => ({
+      ...prev,
+      images: newImages,
+      imagePreviews: newPreviews,
+    }));
+  };
+
+  const addVariant = () => {
+    setFormData((prev) => ({
+      ...prev,
+      variants: [...prev.variants, { size: "", color: "", stock: 0 }],
+    }));
+  };
+
+  const removeVariant = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      variants: prev.variants.filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleVariantChange = (index, field, value) => {
+    const newVariants = [...formData.variants];
+    newVariants[index][field] = field === "stock" ? Number(value) || 0 : value;
+    setFormData((prev) => ({ ...prev, variants: newVariants }));
   };
 
   const handleProductSubmit = async (e) => {
@@ -96,12 +149,21 @@ function AdminDashboard() {
     setError(null);
     setSuccessMsg("");
 
+    if (formData.category === "Clothing" && formData.variants.length === 0) {
+      setError("Please add at least one variant for Clothing products");
+      return;
+    }
+
     const data = new FormData();
     data.append("name", formData.name.trim());
     data.append("description", formData.description.trim());
     data.append("price", formData.price);
     data.append("category", formData.category);
-    if (formData.image) data.append("image", formData.image);
+    data.append("variants", JSON.stringify(formData.variants));
+
+    formData.images.forEach((image) => {
+      data.append("images", image);
+    });
 
     try {
       const token = localStorage.getItem("adminToken");
@@ -109,12 +171,12 @@ function AdminDashboard() {
         await axios.put(`${API_URL}/api/products/${editingProduct._id}`, data, {
           headers: { "x-auth-token": token },
         });
-        setSuccessMsg("Product updated successfully");
+        setSuccessMsg("Product updated successfully!");
       } else {
         await axios.post(`${API_URL}/api/products`, data, {
           headers: { "x-auth-token": token },
         });
-        setSuccessMsg("Product added successfully");
+        setSuccessMsg("Product added successfully!");
       }
 
       fetchDashboardData();
@@ -132,8 +194,9 @@ function AdminDashboard() {
       description: "",
       price: "",
       category: "Clothing",
-      image: null,
-      imagePreview: "",
+      images: [],
+      imagePreviews: [],
+      variants: [],
     });
   };
 
@@ -144,20 +207,22 @@ function AdminDashboard() {
       description: product.description || "",
       price: product.price.toString(),
       category: product.category,
-      image: null,
-      imagePreview: product.image || "",
+      images: [],
+      imagePreviews: product.images || [],
+      variants: product.variants || [],
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const deleteProduct = async (id) => {
-    if (!window.confirm("Delete this product?")) return;
+    if (!window.confirm("Are you sure you want to delete this product?"))
+      return;
     try {
       const token = localStorage.getItem("adminToken");
       await axios.delete(`${API_URL}/api/products/${id}`, {
         headers: { "x-auth-token": token },
       });
-      setSuccessMsg("Product deleted");
+      setSuccessMsg("Product deleted successfully!");
       fetchDashboardData();
     } catch (err) {
       setError("Failed to delete product");
@@ -165,7 +230,43 @@ function AdminDashboard() {
   };
 
   // ────────────────────────────────────────────────
-  // Order Actions
+  // Settings
+  // ────────────────────────────────────────────────
+
+  const handleSettingsChange = (e) => {
+    const { name, value } = e.target;
+    setSettingsForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleUpdateAdmin = async (e) => {
+    e.preventDefault();
+    setSettingsMsg("");
+    try {
+      const token = localStorage.getItem("adminToken");
+      const data = {};
+      if (settingsForm.email.trim()) data.email = settingsForm.email.trim();
+      if (settingsForm.password.trim())
+        data.password = settingsForm.password.trim();
+
+      if (Object.keys(data).length === 0) {
+        setSettingsMsg("No changes to save");
+        return;
+      }
+
+      await axios.put(`${API_URL}/api/admin/update`, data, {
+        headers: { "x-auth-token": token },
+      });
+
+      setSettingsMsg("Admin details updated successfully!");
+      setSettingsForm({ email: "", password: "" });
+    } catch (err) {
+      console.error("Admin update failed:", err);
+      setSettingsMsg("Failed to update. Check console.");
+    }
+  };
+
+  // ────────────────────────────────────────────────
+  // Order & Message Actions
   // ────────────────────────────────────────────────
 
   const updateOrderStatus = async (orderId, newStatus) => {
@@ -174,13 +275,12 @@ function AdminDashboard() {
       await axios.put(
         `${API_URL}/api/orders/${orderId}/status`,
         { status: newStatus },
-        { headers: { "x-auth-token": token } }
+        { headers: { "x-auth-token": token } },
       );
       setSuccessMsg(`Order marked as ${newStatus}`);
       fetchDashboardData();
     } catch (err) {
       setError("Failed to update order status");
-      console.error(err);
     }
   };
 
@@ -207,10 +307,6 @@ function AdminDashboard() {
     document.body.removeChild(link);
   };
 
-  // ────────────────────────────────────────────────
-  // Message Actions
-  // ────────────────────────────────────────────────
-
   const deleteMessage = async (id) => {
     if (!window.confirm("Delete this message?")) return;
     try {
@@ -225,10 +321,6 @@ function AdminDashboard() {
     }
   };
 
-  // ────────────────────────────────────────────────
-  // Logout
-  // ────────────────────────────────────────────────
-
   const logout = () => {
     if (window.confirm("Are you sure you want to logout?")) {
       localStorage.removeItem("adminToken");
@@ -236,21 +328,12 @@ function AdminDashboard() {
     }
   };
 
-  // ────────────────────────────────────────────────
-  // Stats
-  // ────────────────────────────────────────────────
-
   const stats = {
     products: products.length,
     orders: orders.length,
     messages: messages.length,
     pending: orders.filter((o) => !o.status || o.status === "Pending").length,
   };
-
-  const lastProductDate =
-    products.length > 0
-      ? new Date(products[0].createdAt).toLocaleDateString()
-      : "—";
 
   if (loading) {
     return (
@@ -265,9 +348,7 @@ function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col md:flex-row">
-      {/* ────────────────────────────────────────────────
-          Sidebar (collapsible on mobile)
-      ──────────────────────────────────────────────── */}
+      {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-72 bg-gray-900 border-r border-gray-800 transform transition-transform duration-300 md:relative md:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -277,10 +358,10 @@ function AdminDashboard() {
           <div className="flex items-center justify-between mb-10">
             <h1 className="text-2xl font-bold text-indigo-400">Admin Panel</h1>
             <button
-              className="md:hidden text-3xl"
+              className="md:hidden text-3xl text-gray-300"
               onClick={() => setSidebarOpen(false)}
             >
-              ✕
+              <FaTimes />
             </button>
           </div>
 
@@ -337,6 +418,19 @@ function AdminDashboard() {
             >
               <FaEnvelope className="mr-3" /> Messages
             </button>
+            <button
+              onClick={() => {
+                setTab("settings");
+                setSidebarOpen(false);
+              }}
+              className={`w-full flex items-center px-4 py-3 rounded-lg transition ${
+                tab === "settings"
+                  ? "bg-indigo-600 text-white"
+                  : "hover:bg-gray-800"
+              }`}
+            >
+              <FaCog className="mr-3" /> Settings
+            </button>
           </nav>
 
           <button
@@ -349,7 +443,7 @@ function AdminDashboard() {
       </aside>
 
       {/* Mobile header */}
-      <header className="md:hidden bg-gray-900 border-b border-gray-800 p-4 flex justify-between items-center">
+      <header className="md:hidden bg-gray-900 border-b border-gray-800 p-4 flex justify-between items-center sticky top-0 z-40">
         <h1 className="text-xl font-bold text-indigo-400">Admin Panel</h1>
         <button
           onClick={() => setSidebarOpen(true)}
@@ -359,18 +453,18 @@ function AdminDashboard() {
         </button>
       </header>
 
-      {/* ────────────────────────────────────────────────
-          Main Content
-      ──────────────────────────────────────────────── */}
-      <main className="flex-1 p-6 md:p-10 overflow-auto">
+      {/* Main Content */}
+      <main className="flex-1 p-6 md:p-10 overflow-auto md:ml-72">
         {error && (
-          <div className="bg-red-900/50 border border-red-700 text-red-200 px-6 py-4 rounded-xl mb-8">
+          <div className="bg-red-900/50 border border-red-700 text-red-200 px-6 py-4 rounded-xl mb-8 flex items-center gap-3">
+            <FaExclamationTriangle className="text-xl" />
             {error}
           </div>
         )}
 
         {successMsg && (
-          <div className="bg-green-900/50 border border-green-700 text-green-200 px-6 py-4 rounded-xl mb-8">
+          <div className="bg-green-900/50 border border-green-700 text-green-200 px-6 py-4 rounded-xl mb-8 flex items-center gap-3">
+            <FaCheckCircle className="text-xl" />
             {successMsg}
           </div>
         )}
@@ -381,39 +475,46 @@ function AdminDashboard() {
             <h2 className="text-3xl font-bold mb-10">Dashboard Overview</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-              <div className="bg-gradient-to-br from-indigo-900 to-indigo-700 p-6 rounded-xl shadow-lg">
-                <p className="text-indigo-200 text-sm uppercase mb-1">
-                  Products
+              <div className="bg-gradient-to-br from-indigo-900 to-indigo-700 p-6 rounded-xl shadow-lg hover:shadow-2xl transition-all">
+                <p className="text-indigo-200 text-sm uppercase mb-1 flex items-center gap-2">
+                  <FaBoxOpen /> Products
                 </p>
                 <p className="text-4xl font-bold">{stats.products}</p>
               </div>
-              <div className="bg-gradient-to-br from-purple-900 to-purple-700 p-6 rounded-xl shadow-lg">
-                <p className="text-purple-200 text-sm uppercase mb-1">Orders</p>
+              <div className="bg-gradient-to-br from-purple-900 to-purple-700 p-6 rounded-xl shadow-lg hover:shadow-2xl transition-all">
+                <p className="text-purple-200 text-sm uppercase mb-1 flex items-center gap-2">
+                  <FaUpload /> Orders
+                </p>
                 <p className="text-4xl font-bold">{stats.orders}</p>
               </div>
-              <div className="bg-gradient-to-br from-cyan-900 to-cyan-700 p-6 rounded-xl shadow-lg">
-                <p className="text-cyan-200 text-sm uppercase mb-1">Messages</p>
+              <div className="bg-gradient-to-br from-cyan-900 to-cyan-700 p-6 rounded-xl shadow-lg hover:shadow-2xl transition-all">
+                <p className="text-cyan-200 text-sm uppercase mb-1 flex items-center gap-2">
+                  <FaEnvelope /> Messages
+                </p>
                 <p className="text-4xl font-bold">{stats.messages}</p>
               </div>
-              <div className="bg-gradient-to-br from-amber-900 to-amber-700 p-6 rounded-xl shadow-lg">
-                <p className="text-amber-200 text-sm uppercase mb-1">Pending</p>
+              <div className="bg-gradient-to-br from-amber-900 to-amber-700 p-6 rounded-xl shadow-lg hover:shadow-2xl transition-all">
+                <p className="text-amber-200 text-sm uppercase mb-1">
+                  Pending Orders
+                </p>
                 <p className="text-4xl font-bold">{stats.pending}</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {/* Quick Actions */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
               <div className="bg-gray-800 rounded-xl p-8 border border-gray-700">
                 <h3 className="text-2xl font-bold mb-6">Quick Actions</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <button
                     onClick={() => setTab("products")}
-                    className="bg-indigo-600 hover:bg-indigo-700 py-5 rounded-lg text-lg font-semibold transition"
+                    className="bg-indigo-600 hover:bg-indigo-700 py-5 rounded-lg text-lg font-semibold transition transform hover:scale-105"
                   >
                     Add Product
                   </button>
                   <button
                     onClick={() => setTab("orders")}
-                    className="bg-purple-600 hover:bg-purple-700 py-5 rounded-lg text-lg font-semibold transition"
+                    className="bg-purple-600 hover:bg-purple-700 py-5 rounded-lg text-lg font-semibold transition transform hover:scale-105"
                   >
                     View Orders
                   </button>
@@ -423,10 +524,47 @@ function AdminDashboard() {
                 <h3 className="text-2xl font-bold mb-6">Recent Activity</h3>
                 <p className="text-gray-400">
                   {stats.orders > 0
-                    ? `Latest order: $${orders[0]?.total?.toFixed(2) || "—"}`
+                    ? `Latest order total: $${orders[0]?.total?.toFixed(2) || "—"}`
                     : "No recent activity"}
                 </p>
               </div>
+            </div>
+
+            {/* Recent Products Preview */}
+            <div className="bg-gray-800 rounded-xl p-8 border border-gray-700">
+              <h3 className="text-2xl font-bold mb-6">Recent Products</h3>
+              {products.length === 0 ? (
+                <p className="text-gray-400">No products yet</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                  {products.slice(0, 3).map((product) => (
+                    <div
+                      key={product._id}
+                      className="bg-gray-900 rounded-lg overflow-hidden"
+                    >
+                      {product.images?.[0] || product.image ? (
+                        <img
+                          src={product.images?.[0] || product.image}
+                          alt={product.name}
+                          className="w-full h-40 object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-40 bg-gray-700 flex items-center justify-center text-gray-500">
+                          No image
+                        </div>
+                      )}
+                      <div className="p-4">
+                        <p className="font-medium line-clamp-1">
+                          {product.name}
+                        </p>
+                        <p className="text-sm text-green-400">
+                          ${Number(product.price).toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -507,32 +645,135 @@ function AdminDashboard() {
                   </div>
                 </div>
 
+                {/* Multiple Images */}
                 <div>
                   <label className="block text-gray-300 mb-2 font-medium">
-                    Product Image
+                    Product Images (up to 3)
                   </label>
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     onChange={handleImageChange}
                     className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-gray-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
                   />
 
-                  {(formData.imagePreview || formData.image) && (
-                    <div className="mt-4">
-                      <img
-                        src={formData.imagePreview || formData.image}
-                        alt="Preview"
-                        className="max-h-48 rounded-lg border border-gray-600 object-contain"
-                      />
+                  {formData.imagePreviews.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-4">
+                      {formData.imagePreviews.map((preview, i) => (
+                        <div key={i} className="relative">
+                          <img
+                            src={preview}
+                            alt={`Preview ${i + 1}`}
+                            className="w-32 h-32 object-cover rounded-lg border border-gray-600"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeImage(i)}
+                            className="absolute top-1 right-1 bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
 
+                {/* Variants - only for Clothing */}
+                {formData.category === "Clothing" && (
+                  <div className="border-t border-gray-700 pt-6">
+                    <div className="flex justify-between items-center mb-4">
+                      <label className="block text-gray-300 font-medium">
+                        Variants (Size, Color, Stock)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={addVariant}
+                        className="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg text-sm flex items-center gap-2"
+                      >
+                        <FaPlus /> Add Variant
+                      </button>
+                    </div>
+
+                    {formData.variants.map((variant, index) => (
+                      <div
+                        key={index}
+                        className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-4 items-end"
+                      >
+                        <div>
+                          <label className="block text-sm text-gray-400 mb-1">
+                            Size
+                          </label>
+                          <input
+                            type="text"
+                            value={variant.size}
+                            onChange={(e) =>
+                              handleVariantChange(index, "size", e.target.value)
+                            }
+                            placeholder="M, L, XL..."
+                            className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm text-gray-400 mb-1">
+                            Color
+                          </label>
+                          <input
+                            type="text"
+                            value={variant.color}
+                            onChange={(e) =>
+                              handleVariantChange(
+                                index,
+                                "color",
+                                e.target.value,
+                              )
+                            }
+                            placeholder="Black, Red..."
+                            className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm text-gray-400 mb-1">
+                            Stock
+                          </label>
+                          <input
+                            type="number"
+                            value={variant.stock}
+                            onChange={(e) =>
+                              handleVariantChange(
+                                index,
+                                "stock",
+                                e.target.value,
+                              )
+                            }
+                            placeholder="0"
+                            min="0"
+                            className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeVariant(index)}
+                          className="bg-red-600 hover:bg-red-700 px-4 py-3 rounded-lg text-white flex items-center justify-center"
+                        >
+                          <FaMinus />
+                        </button>
+                      </div>
+                    ))}
+
+                    {formData.variants.length === 0 && (
+                      <p className="text-gray-500 text-sm italic">
+                        No variants added yet. Click "Add Variant" above.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex space-x-4">
                   <button
                     type="submit"
-                    className="flex-1 bg-indigo-600 py-4 rounded-lg font-bold hover:bg-indigo-700 transition flex items-center justify-center"
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 py-4 rounded-lg font-bold transition flex items-center justify-center"
                   >
                     {editingProduct ? "Update Product" : "Add Product"}
                   </button>
@@ -541,7 +782,7 @@ function AdminDashboard() {
                     <button
                       type="button"
                       onClick={resetProductForm}
-                      className="flex-1 bg-gray-700 py-4 rounded-lg font-bold hover:bg-gray-600 transition"
+                      className="flex-1 bg-gray-700 hover:bg-gray-600 py-4 rounded-lg font-bold transition"
                     >
                       Cancel
                     </button>
@@ -559,9 +800,6 @@ function AdminDashboard() {
               <div className="bg-gray-800 rounded-xl p-12 text-center border border-gray-700">
                 <FaBoxOpen className="text-6xl text-gray-500 mx-auto mb-4" />
                 <p className="text-xl text-gray-400">No products yet</p>
-                <p className="text-gray-500 mt-2">
-                  Add your first product using the form above
-                </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -570,12 +808,19 @@ function AdminDashboard() {
                     key={product._id}
                     className="bg-gray-800 rounded-xl overflow-hidden border border-gray-700 shadow-lg hover:shadow-2xl transition-shadow"
                   >
-                    {product.image ? (
-                      <img
-                        src={product.image}
-                        alt={product.name}
-                        className="w-full h-56 object-cover"
-                      />
+                    {product.images?.length > 0 ? (
+                      <div className="relative h-56">
+                        <img
+                          src={product.images[0]}
+                          alt={product.name}
+                          className="w-full h-full object-cover"
+                        />
+                        {product.images.length > 1 && (
+                          <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded">
+                            {product.images.length} images
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <div className="w-full h-56 bg-gray-700 flex items-center justify-center text-gray-400">
                         No image
@@ -601,6 +846,12 @@ function AdminDashboard() {
                           {product.category}
                         </span>
                       </div>
+
+                      {product.variants?.length > 0 && (
+                        <p className="text-sm text-gray-500 mb-4">
+                          Variants: {product.variants.length}
+                        </p>
+                      )}
 
                       <div className="flex space-x-3">
                         <button
@@ -636,9 +887,6 @@ function AdminDashboard() {
                 <FaUpload className="text-7xl text-gray-500 mx-auto mb-6" />
                 <p className="text-2xl text-gray-400 mb-4">
                   No orders received yet
-                </p>
-                <p className="text-gray-500">
-                  New orders with payment proofs will appear here
                 </p>
               </div>
             ) : (
@@ -789,9 +1037,6 @@ function AdminDashboard() {
               <div className="bg-gray-800 rounded-xl p-12 text-center border border-gray-700">
                 <FaEnvelope className="text-7xl text-gray-500 mx-auto mb-6" />
                 <p className="text-2xl text-gray-400 mb-4">No messages yet</p>
-                <p className="text-gray-500">
-                  Customer inquiries will appear here
-                </p>
               </div>
             ) : (
               <div className="space-y-6">
@@ -827,6 +1072,70 @@ function AdminDashboard() {
           </div>
         )}
 
+        {/* Settings Tab */}
+        {tab === "settings" && (
+          <div>
+            <h2 className="text-3xl font-bold mb-8">Admin Settings</h2>
+
+            <div className="bg-gray-800 rounded-xl p-8 border border-gray-700 shadow-2xl max-w-lg">
+              <form onSubmit={handleUpdateAdmin} className="space-y-6">
+                <div>
+                  <label className="block text-gray-300 mb-2 font-medium">
+                    New Email Address
+                  </label>
+                  <input
+                    type="email"
+                    name="email"
+                    value={settingsForm.email}
+                    onChange={handleSettingsChange}
+                    placeholder="admin@example.com"
+                    className="w-full p-4 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-indigo-500 text-white"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Leave blank to keep current email
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-gray-300 mb-2 font-medium">
+                    New Password
+                  </label>
+                  <input
+                    type="password"
+                    name="password"
+                    value={settingsForm.password}
+                    onChange={handleSettingsChange}
+                    placeholder="••••••••"
+                    className="w-full p-4 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-indigo-500 text-white"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Leave blank to keep current password
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-blue-600 hover:bg-blue-700 py-4 rounded-lg font-bold transition flex items-center justify-center"
+                >
+                  Update Admin Details
+                </button>
+
+                {settingsMsg && (
+                  <p
+                    className={`mt-4 text-center font-medium ${
+                      settingsMsg.includes("success")
+                        ? "text-green-400"
+                        : "text-red-400"
+                    }`}
+                  >
+                    {settingsMsg}
+                  </p>
+                )}
+              </form>
+            </div>
+          </div>
+        )}
+
         {/* Proof Modal */}
         {selectedProof && (
           <div
@@ -841,12 +1150,12 @@ function AdminDashboard() {
                 className="absolute top-4 right-4 text-white text-4xl bg-black/60 rounded-full w-14 h-14 flex items-center justify-center hover:bg-black/80 transition"
                 onClick={() => setSelectedProof(null)}
               >
-                ✕
+                <FaTimes />
               </button>
               <img
                 src={selectedProof}
                 alt="Full payment proof"
-                className="w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+                className="w-full max-h-[85vh] object-contain rounded-xl shadow-2xl cursor-zoom-in"
               />
             </div>
           </div>
